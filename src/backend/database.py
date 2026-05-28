@@ -4,12 +4,14 @@ MongoDB database configuration and setup for Mergington High School API
 
 from pymongo import MongoClient
 from argon2 import PasswordHasher, exceptions as argon2_exceptions
+from datetime import date
 
 # Connect to MongoDB
 client = MongoClient('mongodb://localhost:27017/')
 db = client['mergington_high']
 activities_collection = db['activities']
 teachers_collection = db['teachers']
+announcements_collection = db['announcements']
 
 # Methods
 
@@ -49,6 +51,11 @@ def init_database():
         for teacher in initial_teachers:
             teachers_collection.insert_one(
                 {"_id": teacher["username"], **teacher})
+
+    # Initialize announcements if empty
+    if announcements_collection.count_documents({}) == 0:
+        for announcement in initial_announcements:
+            announcements_collection.insert_one(announcement.copy())
 
 
 # Initial database if empty
@@ -186,6 +193,17 @@ initial_activities = {
         "participants": ["william@mergington.edu", "jacob@mergington.edu"]
     }
 }
+
+initial_announcements = [
+    {
+        "title": "Welcome to the New Semester!",
+        "message": "Activity sign-ups are now open for the semester. Browse our extracurricular offerings and register your students today. Spots are limited — don't wait!",
+        "start_date": None,
+        "expiration_date": "2026-08-31",
+        "created_at": date.today().isoformat(),
+        "updated_at": date.today().isoformat()
+    }
+]
 
 initial_teachers = [
     {
