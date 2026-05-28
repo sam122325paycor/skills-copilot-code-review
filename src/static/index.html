@@ -16,6 +16,10 @@
       <h1>Mergington High School</h1>
       <h2>Extracurricular Activities</h2>
       <div id="user-controls">
+        <button id="announcements-btn" class="icon-button announcements-header-btn hidden" title="Manage Announcements">
+          <span>📢</span>
+          <span>Announcements</span>
+        </button>
         <div id="user-status">
           <button id="login-button" class="icon-button">
             <span class="user-icon">👤</span>
@@ -28,6 +32,9 @@
         </div>
       </div>
     </header>
+
+    <!-- Announcements Banner -->
+    <div id="announcements-banner" aria-live="polite"></div>
 
     <main>
       <section id="activities-container">
@@ -131,6 +138,58 @@
           <button type="submit">Login</button>
         </form>
         <div id="login-message" class="hidden message"></div>
+      </div>
+    </div>
+
+    <!-- Announcements Management Modal -->
+    <div id="announcements-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ann-modal-heading">
+      <div class="modal-content announcements-modal-content">
+        <button class="modal-close-btn" id="close-announcements-modal" aria-label="Close">&times;</button>
+
+        <!-- List view -->
+        <div id="ann-list-view">
+          <div class="ann-modal-header">
+            <h3 id="ann-modal-heading">&#128226; Announcements</h3>
+            <button id="add-announcement-btn" class="btn-primary-sm">&#43; New Announcement</button>
+          </div>
+          <div id="ann-admin-list" class="ann-admin-list">
+            <p class="ann-loading">Loading&#8230;</p>
+          </div>
+        </div>
+
+        <!-- Form view (add / edit) -->
+        <div id="ann-form-view" class="hidden">
+          <div class="ann-modal-header">
+            <button id="ann-back-btn" class="btn-ghost-sm">&#8592; Back</button>
+            <h3 id="ann-form-heading">New Announcement</h3>
+          </div>
+          <form id="announcement-form" novalidate>
+            <input type="hidden" id="ann-id" />
+            <div class="form-group">
+              <label for="ann-title">Title <span class="required">*</span></label>
+              <input type="text" id="ann-title" required placeholder="Brief, descriptive title" maxlength="120" />
+            </div>
+            <div class="form-group">
+              <label for="ann-message">Message <span class="required">*</span></label>
+              <textarea id="ann-message" required placeholder="Full announcement text&#8230;" rows="4" maxlength="1000"></textarea>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="ann-start-date">Start Date <span class="optional">(optional)</span></label>
+                <input type="date" id="ann-start-date" />
+              </div>
+              <div class="form-group">
+                <label for="ann-expiration-date">Expiration Date <span class="required">*</span></label>
+                <input type="date" id="ann-expiration-date" required />
+              </div>
+            </div>
+            <div id="ann-form-error" class="hidden ann-form-error"></div>
+            <div class="ann-form-actions">
+              <button type="button" id="ann-cancel-btn" class="btn-ghost">Cancel</button>
+              <button type="submit" id="ann-save-btn" class="btn-primary">Save Announcement</button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
 

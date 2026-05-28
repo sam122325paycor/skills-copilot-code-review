@@ -146,10 +146,12 @@ document.addEventListener("DOMContentLoaded", () => {
       loginButton.classList.add("hidden");
       userInfo.classList.remove("hidden");
       displayName.textContent = currentUser.display_name;
+      document.getElementById("announcements-btn").classList.remove("hidden");
     } else {
       loginButton.classList.remove("hidden");
       userInfo.classList.add("hidden");
       displayName.textContent = "";
+      document.getElementById("announcements-btn").classList.add("hidden");
     }
 
     updateAuthBodyClass();
@@ -861,8 +863,312 @@ document.addEventListener("DOMContentLoaded", () => {
     setTimeRangeFilter,
   };
 
+  // ─── Announcements ──────────────────────────────────────────────────────────
+
+  const announcementsBanner = document.getElementById("announcements-banner");
+  const announcementsBtn = document.getElementById("announcements-btn");
+  const announcementsModal = document.getElementById("announcements-modal");
+  const closeAnnouncementsModal = document.getElementById("close-announcements-modal");
+  const annListView = document.getElementById("ann-list-view");
+  const annFormView = document.getElementById("ann-form-view");
+  const annAdminList = document.getElementById("ann-admin-list");
+  const addAnnouncementBtn = document.getElementById("add-announcement-btn");
+  const annBackBtn = document.getElementById("ann-back-btn");
+  const annCancelBtn = document.getElementById("ann-cancel-btn");
+  const announcementForm = document.getElementById("announcement-form");
+  const annFormHeading = document.getElementById("ann-form-heading");
+  const annIdInput = document.getElementById("ann-id");
+  const annTitleInput = document.getElementById("ann-title");
+  const annMessageInput = document.getElementById("ann-message");
+  const annStartDateInput = document.getElementById("ann-start-date");
+  const annExpirationDateInput = document.getElementById("ann-expiration-date");
+  const annFormError = document.getElementById("ann-form-error");
+
+  // Track which banners the user has dismissed this session
+  const dismissedAnnouncements = new Set();
+
+  function formatDisplayDate(isoDate) {
+    if (!isoDate) return "—";
+    const [y, m, d] = isoDate.split("-");
+    return `${m}/${d}/${y}`;
+  }
+
+  function isExpired(expirationDate) {
+    return expirationDate < new Date().toISOString().slice(0, 10);
+  }
+
+  // Fetch and display the announcement banner
+  async function fetchAnnouncements() {
+    try {
+      const response = await fetch("/announcements");
+      if (!response.ok) return;
+      const announcements = await response.json();
+
+      announcementsBanner.innerHTML = "";
+      const active = announcements.filter((a) => !dismissedAnnouncements.has(a.id));
+
+      if (active.length === 0) {
+        announcementsBanner.classList.remove("has-announcements");
+        return;
+      }
+
+      announcementsBanner.classList.add("has-announcements");
+      active.forEach((ann) => {
+        const item = document.createElement("div");
+        item.className = "announcement-item";
+        item.dataset.id = ann.id;
+        item.innerHTML = `
+          <span class="announcement-icon">&#128226;</span>
+          <div class="announcement-body">
+            <strong class="announcement-title">${escapeHtml(ann.title)}</strong>
+            <span class="announcement-message">${escapeHtml(ann.message)}</span>
+          </div>
+          <span class="announcement-expires">Expires ${formatDisplayDate(ann.expiration_date)}</span>
+          <button class="announcement-dismiss" aria-label="Dismiss announcement" data-id="${ann.id}">&#10005;</button>
+        `;
+        announcementsBanner.appendChild(item);
+      });
+
+      // Dismiss button handlers
+      announcementsBanner.querySelectorAll(".announcement-dismiss").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.id;
+          dismissedAnnouncements.add(id);
+          const item = announcementsBanner.querySelector(`.announcement-item[data-id="${id}"]`);
+          if (item) {
+            item.classList.add("dismissing");
+            item.addEventListener("animationend", () => item.remove(), { once: true });
+          }
+          if (announcementsBanner.querySelectorAll(".announcement-item:not(.dismissing)").length <= 1) {
+            setTimeout(() => announcementsBanner.classList.remove("has-announcements"), 350);
+          }
+        });
+      });
+    } catch (err) {
+      console.error("Error fetching announcements:", err);
+    }
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  // Open the management modal
+  function openAnnouncementsModal() {
+    showAnnListView();
+    announcementsModal.classList.remove("hidden");
+    setTimeout(() => announcementsModal.classList.add("show"), 10);
+    loadAllAnnouncementsForAdmin();
+  }
+
+  function closeAnnouncementsModalHandler() {
+    announcementsModal.classList.remove("show");
+    setTimeout(() => announcementsModal.classList.add("hidden"), 300);
+  }
+
+  function showAnnListView() {
+    annListView.classList.remove("hidden");
+    annFormView.classList.add("hidden");
+  }
+
+  function showAnnFormView(isEdit = false) {
+    annListView.classList.add("hidden");
+    annFormView.classList.remove("hidden");
+    annFormHeading.textContent = isEdit ? "Edit Announcement" : "New Announcement";
+    annFormError.classList.add("hidden");
+    annFormError.textContent = "";
+  }
+
+  // Load all announcements for the admin list
+  async function loadAllAnnouncementsForAdmin() {
+    if (!currentUser) return;
+    annAdminList.innerHTML = '<p class="ann-loading">Loading&#8230;</p>';
+    try {
+      const response = await fetch(
+        `/announcements/all?teacher_username=${encodeURIComponent(currentUser.username)}`
+      );
+      if (!response.ok) {
+        annAdminList.innerHTML = '<p class="ann-error">Failed to load announcements.</p>';
+        return;
+      }
+      const announcements = await response.json();
+      renderAdminAnnouncementsList(announcements);
+    } catch (err) {
+      annAdminList.innerHTML = '<p class="ann-error">Failed to load announcements.</p>';
+      console.error(err);
+    }
+  }
+
+  function renderAdminAnnouncementsList(announcements) {
+    if (announcements.length === 0) {
+      annAdminList.innerHTML = '<p class="ann-empty">No announcements yet. Add one!</p>';
+      return;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    annAdminList.innerHTML = "";
+    announcements.forEach((ann) => {
+      const expired = ann.expiration_date < today;
+      const notStarted = ann.start_date && ann.start_date > today;
+      let statusLabel, statusClass;
+      if (expired) {
+        statusLabel = "Expired";
+        statusClass = "status-expired";
+      } else if (notStarted) {
+        statusLabel = "Scheduled";
+        statusClass = "status-scheduled";
+      } else {
+        statusLabel = "Active";
+        statusClass = "status-active";
+      }
+
+      const row = document.createElement("div");
+      row.className = `ann-row ${expired ? "ann-row-expired" : ""}`;
+      row.innerHTML = `
+        <div class="ann-row-main">
+          <div class="ann-row-title-line">
+            <span class="ann-row-title">${escapeHtml(ann.title)}</span>
+            <span class="ann-status-badge ${statusClass}">${statusLabel}</span>
+          </div>
+          <p class="ann-row-message">${escapeHtml(ann.message)}</p>
+          <div class="ann-row-dates">
+            <span>Start: ${formatDisplayDate(ann.start_date)}</span>
+            <span>Expires: ${formatDisplayDate(ann.expiration_date)}</span>
+          </div>
+        </div>
+        <div class="ann-row-actions">
+          <button class="btn-edit-ann" data-id="${ann.id}" aria-label="Edit announcement">&#9998; Edit</button>
+          <button class="btn-delete-ann" data-id="${ann.id}" aria-label="Delete announcement">&#128465; Delete</button>
+        </div>
+      `;
+
+      row.querySelector(".btn-edit-ann").addEventListener("click", () => openEditForm(ann));
+      row.querySelector(".btn-delete-ann").addEventListener("click", () => confirmDeleteAnnouncement(ann));
+
+      annAdminList.appendChild(row);
+    });
+  }
+
+  function openAddForm() {
+    annIdInput.value = "";
+    announcementForm.reset();
+    showAnnFormView(false);
+  }
+
+  function openEditForm(ann) {
+    annIdInput.value = ann.id;
+    annTitleInput.value = ann.title;
+    annMessageInput.value = ann.message;
+    annStartDateInput.value = ann.start_date || "";
+    annExpirationDateInput.value = ann.expiration_date;
+    showAnnFormView(true);
+  }
+
+  function confirmDeleteAnnouncement(ann) {
+    showConfirmationDialog(
+      `Delete the announcement "${ann.title}"? This cannot be undone.`,
+      async () => {
+        try {
+          const response = await fetch(
+            `/announcements/${encodeURIComponent(ann.id)}?teacher_username=${encodeURIComponent(currentUser.username)}`,
+            { method: "DELETE" }
+          );
+          if (response.ok) {
+            loadAllAnnouncementsForAdmin();
+            fetchAnnouncements();
+          } else {
+            const data = await response.json();
+            showMessage(data.detail || "Failed to delete announcement.", "error");
+          }
+        } catch (err) {
+          showMessage("Failed to delete announcement.", "error");
+        }
+      }
+    );
+  }
+
+  announcementForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    annFormError.classList.add("hidden");
+
+    const id = annIdInput.value;
+    const title = annTitleInput.value.trim();
+    const message = annMessageInput.value.trim();
+    const startDate = annStartDateInput.value;
+    const expirationDate = annExpirationDateInput.value;
+
+    if (!title || !message || !expirationDate) {
+      annFormError.textContent = "Title, message, and expiration date are required.";
+      annFormError.classList.remove("hidden");
+      return;
+    }
+
+    if (startDate && expirationDate && startDate > expirationDate) {
+      annFormError.textContent = "Start date cannot be after the expiration date.";
+      annFormError.classList.remove("hidden");
+      return;
+    }
+
+    const annSaveBtn = document.getElementById("ann-save-btn");
+    annSaveBtn.disabled = true;
+    annSaveBtn.textContent = "Saving…";
+
+    try {
+      let url, method;
+      const params = new URLSearchParams({
+        title,
+        message,
+        expiration_date: expirationDate,
+        teacher_username: currentUser.username,
+      });
+      if (startDate) params.set("start_date", startDate);
+
+      if (id) {
+        url = `/announcements/${encodeURIComponent(id)}?${params.toString()}`;
+        method = "PUT";
+      } else {
+        url = `/announcements?${params.toString()}`;
+        method = "POST";
+      }
+
+      const response = await fetch(url, { method });
+      const data = await response.json();
+
+      if (response.ok) {
+        showAnnListView();
+        loadAllAnnouncementsForAdmin();
+        fetchAnnouncements();
+      } else {
+        annFormError.textContent = data.detail || "Failed to save announcement.";
+        annFormError.classList.remove("hidden");
+      }
+    } catch (err) {
+      annFormError.textContent = "Failed to save announcement. Please try again.";
+      annFormError.classList.remove("hidden");
+    } finally {
+      annSaveBtn.disabled = false;
+      annSaveBtn.textContent = "Save Announcement";
+    }
+  });
+
+  // Announcements event listeners
+  announcementsBtn.addEventListener("click", openAnnouncementsModal);
+  closeAnnouncementsModal.addEventListener("click", closeAnnouncementsModalHandler);
+  addAnnouncementBtn.addEventListener("click", openAddForm);
+  annBackBtn.addEventListener("click", showAnnListView);
+  annCancelBtn.addEventListener("click", showAnnListView);
+
+  window.addEventListener("click", (event) => {
+    if (event.target === announcementsModal) {
+      closeAnnouncementsModalHandler();
+    }
+  });
+
+  // ─── End Announcements ───────────────────────────────────────────────────────
+
   // Initialize app
   checkAuthentication();
   initializeFilters();
   fetchActivities();
+  fetchAnnouncements();
 });
